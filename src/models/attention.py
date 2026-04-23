@@ -90,10 +90,37 @@ class BahdanauAttention(layers.Layer):
     def compute_output_shape(self, input_shape):
         """
         计算输出形状
+        
+        Args:
+            input_shape: 输入形状，是 (query_shape, values_shape) 的元组
+                - query_shape: (batch_size, query_features)
+                - values_shape: (batch_size, sequence_length, value_features)
+        
+        Returns:
+            输出形状：
+                - 如果 return_attention_weights=False: (batch_size, value_features)
+                - 如果 return_attention_weights=True: ((batch_size, value_features), (batch_size, sequence_length, 1))
         """
         if isinstance(input_shape, tuple):
-            return input_shape[1]
-        return input_shape[1]
+            # input_shape 是 (query_shape, values_shape)
+            values_shape = input_shape[1]
+            batch_size = values_shape[0]
+            value_features = values_shape[2]
+            sequence_length = values_shape[1]
+        else:
+            # 这种情况不应该发生，因为 BahdanauAttention 需要两个输入
+            batch_size = input_shape[0]
+            value_features = input_shape[2]
+            sequence_length = input_shape[1]
+        
+        context_vector_shape = (batch_size, value_features)
+        
+        if self.return_attention_weights:
+            # 返回 (context_vector, attention_weights)
+            attention_weights_shape = (batch_size, sequence_length, 1)
+            return (context_vector_shape, attention_weights_shape)
+        
+        return context_vector_shape
     
     def get_config(self):
         """
@@ -200,6 +227,39 @@ class LuongAttention(layers.Layer):
         if self.return_attention_weights:
             return context_vector, tf.squeeze(attention_weights, axis=1)
         return context_vector
+    
+    def compute_output_shape(self, input_shape):
+        """
+        计算输出形状
+        
+        Args:
+            input_shape: 输入形状，是 (query_shape, values_shape) 的元组
+                - query_shape: (batch_size, query_features)
+                - values_shape: (batch_size, sequence_length, value_features)
+        
+        Returns:
+            输出形状：
+                - 如果 return_attention_weights=False: (batch_size, value_features)
+                - 如果 return_attention_weights=True: ((batch_size, value_features), (batch_size, sequence_length))
+        """
+        if isinstance(input_shape, tuple):
+            values_shape = input_shape[1]
+            batch_size = values_shape[0]
+            value_features = values_shape[2]
+            sequence_length = values_shape[1]
+        else:
+            batch_size = input_shape[0]
+            value_features = input_shape[2]
+            sequence_length = input_shape[1]
+        
+        context_vector_shape = (batch_size, value_features)
+        
+        if self.return_attention_weights:
+            # LuongAttention 的 attention_weights 被 squeeze 了，所以是 (batch_size, sequence_length)
+            attention_weights_shape = (batch_size, sequence_length)
+            return (context_vector_shape, attention_weights_shape)
+        
+        return context_vector_shape
     
     def get_config(self):
         """
@@ -310,6 +370,32 @@ class SelfAttention(layers.Layer):
             return output, attention_weights
         return output
     
+    def compute_output_shape(self, input_shape):
+        """
+        计算输出形状
+        
+        Args:
+            input_shape: 输入形状 (batch_size, sequence_length, feature_dim)
+        
+        Returns:
+            输出形状：
+                - 如果 return_attention_weights=False: (batch_size, sequence_length, feature_dim)
+                - 如果 return_attention_weights=True: ((batch_size, sequence_length, feature_dim), 
+                                                       (batch_size, num_heads, sequence_length, sequence_length))
+        """
+        batch_size = input_shape[0]
+        sequence_length = input_shape[1]
+        feature_dim = input_shape[2]
+        
+        output_shape = (batch_size, sequence_length, feature_dim)
+        
+        if self.return_attention_weights:
+            # MultiHeadAttention 返回的 attention_weights 形状是 (batch_size, num_heads, sequence_length, sequence_length)
+            attention_weights_shape = (batch_size, self.num_heads, sequence_length, sequence_length)
+            return (output_shape, attention_weights_shape)
+        
+        return output_shape
+    
     def get_config(self):
         """
         获取层配置
@@ -400,8 +486,27 @@ class AttentionPooling(layers.Layer):
     def compute_output_shape(self, input_shape):
         """
         计算输出形状
+        
+        Args:
+            input_shape: 输入形状 (batch_size, sequence_length, feature_dim)
+        
+        Returns:
+            输出形状：
+                - 如果 return_attention_weights=False: (batch_size, feature_dim)
+                - 如果 return_attention_weights=True: ((batch_size, feature_dim), (batch_size, sequence_length))
         """
-        return (input_shape[0], input_shape[2])
+        batch_size = input_shape[0]
+        sequence_length = input_shape[1]
+        feature_dim = input_shape[2]
+        
+        output_shape = (batch_size, feature_dim)
+        
+        if self.return_attention_weights:
+            # attention_weights 被 squeeze 了，所以是 (batch_size, sequence_length)
+            attention_weights_shape = (batch_size, sequence_length)
+            return (output_shape, attention_weights_shape)
+        
+        return output_shape
     
     def get_config(self):
         """
@@ -512,6 +617,31 @@ class PositionAwareAttention(layers.Layer):
         if self.return_attention_weights:
             return output, tf.squeeze(alpha, axis=-1)
         return output
+    
+    def compute_output_shape(self, input_shape):
+        """
+        计算输出形状
+        
+        Args:
+            input_shape: 输入形状 (batch_size, sequence_length, feature_dim)
+        
+        Returns:
+            输出形状：
+                - 如果 return_attention_weights=False: (batch_size, feature_dim)
+                - 如果 return_attention_weights=True: ((batch_size, feature_dim), (batch_size, sequence_length))
+        """
+        batch_size = input_shape[0]
+        sequence_length = input_shape[1]
+        feature_dim = input_shape[2]
+        
+        output_shape = (batch_size, feature_dim)
+        
+        if self.return_attention_weights:
+            # attention_weights 被 squeeze 了，所以是 (batch_size, sequence_length)
+            attention_weights_shape = (batch_size, sequence_length)
+            return (output_shape, attention_weights_shape)
+        
+        return output_shape
     
     def get_config(self):
         """
